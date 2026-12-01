@@ -8,10 +8,12 @@ use engine::TemplateEngine;
 
 use std::env;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
+use clap_complete::Shell;
 use regex::Regex;
 use toml::Table;
 
@@ -29,12 +31,19 @@ const TEMPLATE_EXPR_REGEX_STR: &str = r"\{\{(.*?)\}\}";
 )]
 struct Cli {
     /// Scheme name to render.
-    #[arg(value_name = "SCHEME", required_unless_present = "list")]
+    #[arg(
+        value_name = "SCHEME",
+        required_unless_present_any = ["list", "completions"]
+    )]
     scheme: Option<String>,
 
     /// List available schemes instead of rendering one.
     #[arg(long, conflicts_with = "scheme")]
     list: bool,
+
+    /// Print a shell completion script to stdout and exit.
+    #[arg(long, value_name = "SHELL", conflicts_with_all = ["scheme", "list"])]
+    completions: Option<Shell>,
 
     /// Config TOML to use.
     #[arg(long, value_name = "PATH", env = "COLOURME_CONFIG")]
@@ -553,6 +562,13 @@ fn run_with_options(options: &RunOptions, colourscheme_name: &str) -> Result<(),
 }
 
 fn execute(cli: &Cli) -> Result<(), String> {
+    if let Some(shell) = cli.completions {
+        let mut command = Cli::command();
+        let name = command.get_name().to_string();
+        clap_complete::generate(shell, &mut command, name, &mut io::stdout());
+        return Ok(());
+    }
+
     let options = RunOptions::from_cli(cli)?;
 
     if cli.list {
@@ -845,6 +861,32 @@ mod tests {
     #[test]
     fn test_cli_rejects_list_with_a_scheme() {
         assert!(Cli::try_parse_from(["colourme", "--list", "Gruvbox"]).is_err());
+    }
+
+    #[test]
+    fn test_cli_parses_completions_without_a_scheme() {
+        let cli = Cli::try_parse_from(["colourme", "--completions", "zsh"]).unwrap();
+        assert_eq!(cli.completions, Some(Shell::Zsh));
+        assert_eq!(cli.scheme, None);
+    }
+
+    #[test]
+    fn test_cli_rejects_completions_with_a_scheme_or_list() {
+        assert!(Cli::try_parse_from(["colourme", "--completions", "bash", "Gruvbox"]).is_err());
+        assert!(Cli::try_parse_from(["colourme", "--completions", "bash", "--list"]).is_err());
+        assert!(Cli::try_parse_from(["colourme", "--completions", "nushell"]).is_err());
+    }
+
+    #[test]
+    fn test_completions_generate_for_bash_zsh_and_fish() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
+            let mut command = Cli::command();
+            let mut buffer = Vec::new();
+            clap_complete::generate(shell, &mut command, "colourme", &mut buffer);
+            let script = String::from_utf8(buffer).unwrap();
+            assert!(script.contains("colourme"), "{shell} script is empty");
+            assert!(script.contains("schemes-dir"), "{shell} misses flags");
+        }
     }
 
     #[test]

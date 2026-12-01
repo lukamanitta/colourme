@@ -5,16 +5,18 @@
 ```text
 colourme [OPTIONS] <scheme>
 colourme [OPTIONS] --list
+colourme --completions <SHELL>
 ```
 
-`<scheme>` is required unless `--list` is used. `--list` conflicts with a
-scheme.
+`<scheme>` is required unless `--list` or `--completions` is used. Both
+conflict with a scheme.
 
 ## Options
 
 | Flag | Argument | Meaning |
 |---|---|---|
 | `--list` | — | List available schemes instead of rendering one |
+| `--completions` | `SHELL` | Print a completion script (`bash`, `zsh`, `fish`, `elvish`, `powershell`) and exit |
 | `--config` | `PATH` | Config TOML to use |
 | `--schemes-dir` | `DIR` | Directory of `<scheme>.toml` files |
 | `--dest-root` | `DIR` | Re-root `$HOME`-based destinations under `DIR` |
@@ -41,6 +43,33 @@ schemes dir: $XDG_CONFIG_HOME/colourme/schemes
 ```
 
 If `XDG_CONFIG_HOME` is unset or empty, `$HOME/.config` is used.
+
+## Shell completions
+
+`colourme --completions <SHELL>` prints a completion script to stdout. Scheme
+names are not completed; flags and `--completions` shells are.
+
+Bash:
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+colourme --completions bash > ~/.local/share/bash-completion/completions/colourme
+```
+
+Zsh (any directory on `$fpath`, before `compinit` runs):
+
+```bash
+mkdir -p ~/.zfunc
+colourme --completions zsh > ~/.zfunc/_colourme
+# in ~/.zshrc, before compinit: fpath=(~/.zfunc $fpath)
+```
+
+Fish:
+
+```bash
+mkdir -p ~/.config/fish/completions
+colourme --completions fish > ~/.config/fish/completions/colourme.fish
+```
 
 ## Exit codes
 

@@ -8,6 +8,11 @@ breaking changes, and patch releases are for fixes.
 
 ## [Unreleased]
 
+### Added
+
+- `--completions <SHELL>` to print shell completion scripts for bash, zsh, fish,
+  elvish, and powershell.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
