@@ -8,6 +8,11 @@ breaking changes, and patch releases are for fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Shell completions for flags and scheme names, registered with
+  `COMPLETE=<shell>` and kept current from the schemes directory.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

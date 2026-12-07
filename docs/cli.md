@@ -42,6 +42,38 @@ schemes dir: $XDG_CONFIG_HOME/colourme/schemes
 
 If `XDG_CONFIG_HOME` is unset or empty, `$HOME/.config` is used.
 
+## Shell completions
+
+Completions cover flags and scheme names. Scheme names are read from the
+schemes directory at completion time, so the list stays current as schemes are
+added or removed.
+
+The registration script calls back into `colourme`, so register it from your
+shell config. Re-sourcing it after an upgrade keeps the script in step with the
+binary, which sourcing from the shell config does automatically.
+
+Bash (`~/.bashrc`):
+
+```bash
+source <(COMPLETE=bash colourme)
+```
+
+Zsh (`~/.zshrc`, after `compinit`):
+
+```zsh
+source <(COMPLETE=zsh colourme)
+```
+
+Fish (`~/.config/fish/completions/colourme.fish`):
+
+```fish
+COMPLETE=fish colourme | source
+```
+
+The schemes directory is resolved the same way as a normal run:
+`--schemes-dir`, then `COLOURME_SCHEMES_DIR`, then the default. To disable
+completions for a child process, set `COMPLETE=` or `COMPLETE=0`.
+
 ## Exit codes
 
 | Code | Meaning |

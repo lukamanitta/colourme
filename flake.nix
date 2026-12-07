@@ -44,6 +44,7 @@
           ./Cargo.toml
           ./Cargo.lock
           ./src
+          ./tests
         ];
       };
 
@@ -64,7 +65,7 @@
             inherit version;
             src = colourmeSrc;
 
-            cargoHash = "sha256-JYUxBrtnqaPRNgRUdrNfgYhhsSsDfum1zvyB/XSb/Q0=";
+            cargoHash = "sha256-uVk34ThjU98t/dh4aWJeJiYMPKhTO8iu/CXh5pOXWJ8=";
 
             nativeBuildInputs = [ rustToolchain ];
 

@@ -29,6 +29,9 @@ With Nix:
 nix profile install github:lukamanitta/colourme
 ```
 
+Shell completions for flags and scheme names are available for bash, zsh, and
+fish; see [the CLI reference](docs/cli.md#shell-completions).
+
 Linux and macOS are supported. Building from source requires Rust 1.85 or
 newer.
 

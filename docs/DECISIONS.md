@@ -93,3 +93,20 @@ a second time, even when the root itself is under `$HOME`.
 build and install without a second checkout, and removes the synthetic
 sibling-tree assembly from `flake.nix`. Local co-development uses a temporary
 `[patch.crates-io]` entry, documented in the README.
+
+## D13 — Completions are dynamic and activated by `COMPLETE`, not a flag
+
+Completions must include scheme names, which come from a runtime schemes
+directory and cannot be baked into a generated script. We use
+`clap_complete`'s dynamic engine (`unstable-dynamic`): `CompleteEnv` writes the
+shell registration on demand, and an `ArgValueCompleter` reads the schemes
+directory for the positional. This also keeps the clap definition as the single
+source of truth for flags, and lets the completion read `--schemes-dir` from
+the in-progress command line.
+
+A `completions` subcommand was rejected for the same reason as D4: `completions`
+must remain a valid scheme name. A `--completions` flag built on
+`clap_complete`'s static generator was rejected because it can only complete
+flags, not runtime scheme names. Using the unstable engine is a pre-1.0
+trade-off; bump `clap_complete` deliberately and re-source completions after
+upgrades.
