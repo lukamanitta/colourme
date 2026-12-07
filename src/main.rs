@@ -15,6 +15,7 @@ use std::process::exit;
 use clap::{CommandFactory, Parser, ValueHint};
 use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
 use regex::Regex;
+use similar::TextDiff;
 use toml::Table;
 
 use config::{Config, ConfigEntry};
@@ -72,6 +73,10 @@ struct Cli {
     #[arg(long = "dry-run")]
     dry_run: bool,
 
+    /// Print a unified diff of each change to stdout (implies `--dry-run`).
+    #[arg(long)]
+    diff: bool,
+
     /// Print the output of post-hook commands.
     #[arg(long)]
     verbose: bool,
@@ -95,6 +100,7 @@ struct RunOptions {
     cwd: PathBuf,
     no_hooks: bool,
     dry_run: bool,
+    diff: bool,
     verbose: bool,
     quiet: bool,
 }
@@ -116,7 +122,10 @@ impl RunOptions {
             home,
             cwd,
             no_hooks: cli.no_hooks,
-            dry_run: cli.dry_run,
+            // --diff inspects the rendered content, so it must never write or
+            // run hooks either.
+            dry_run: cli.dry_run || cli.diff,
+            diff: cli.diff,
             verbose: cli.verbose,
             quiet: cli.quiet,
         })
@@ -266,6 +275,70 @@ fn progress(quiet: bool, message: std::fmt::Arguments<'_>) {
     if !quiet {
         eprintln!("{}", message);
     }
+}
+
+/// Label a destination for a unified diff header. Absolute paths drop their
+/// leading `/` after the prefix so headers read `a/tmp/x`, not `a//tmp/x`.
+fn diff_label(prefix: &str, path: &Path) -> String {
+    let display = path.display().to_string();
+    format!("{}/{}", prefix, display.trim_start_matches('/'))
+}
+
+/// Print a unified diff between a destination's current contents and the newly
+/// rendered content.
+///
+/// A missing destination is diffed from `/dev/null`, so a new file shows only
+/// additions. If the destination exists but cannot be read as UTF-8, warn on
+/// stderr and use the same new-file representation instead of failing the run.
+/// Nothing is ever written here.
+fn print_diff(entry_name: &str, destination: &Path, rendered: &str) {
+    let (current, old_label, new_label) = match fs::read(destination) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => (
+                text,
+                diff_label("a", destination),
+                diff_label("b", destination),
+            ),
+            Err(_) => {
+                eprintln!(
+                    "warning: [{}] {} is not valid UTF-8; showing rendered content as a new file",
+                    entry_name,
+                    destination.display()
+                );
+                (
+                    String::new(),
+                    "/dev/null".to_string(),
+                    destination.display().to_string(),
+                )
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
+            String::new(),
+            "/dev/null".to_string(),
+            destination.display().to_string(),
+        ),
+        Err(e) => {
+            eprintln!(
+                "warning: [{}] couldn't read {} for diff ({}); showing rendered content as a new file",
+                entry_name,
+                destination.display(),
+                e
+            );
+            (
+                String::new(),
+                "/dev/null".to_string(),
+                destination.display().to_string(),
+            )
+        }
+    };
+
+    let diff = TextDiff::from_lines(current.as_str(), rendered)
+        .unified_diff()
+        .context_radius(3)
+        .header(&old_label, &new_label)
+        .to_string();
+
+    print!("{}", diff);
 }
 
 fn run_post_hook(
@@ -458,6 +531,9 @@ fn render_entry(
                 options.quiet,
                 format_args!("[{}] would run post-hook: {}", entry.name, resolved),
             );
+        }
+        if options.diff {
+            print_diff(&entry.name, &destination, &resolved_content);
         }
         return Ok(());
     }
@@ -761,6 +837,7 @@ mod tests {
             cwd: paths::current_dir().unwrap(),
             no_hooks: false,
             dry_run: false,
+            diff: false,
             verbose: false,
             quiet: false,
         }
@@ -977,6 +1054,7 @@ mod tests {
             "--dest-root",
             "/out",
             "--dry-run",
+            "--diff",
             "--verbose",
             "--quiet",
             "Gruvbox",
@@ -988,8 +1066,20 @@ mod tests {
         assert_eq!(cli.schemes_dir.as_deref(), Some(Path::new("/tmp/s")));
         assert_eq!(cli.dest_root.as_deref(), Some(Path::new("/out")));
         assert!(cli.dry_run);
+        assert!(cli.diff);
         assert!(cli.verbose);
         assert!(cli.quiet);
+    }
+
+    #[test]
+    fn test_diff_implies_dry_run() {
+        let cli = Cli::try_parse_from(["colourme", "--diff", "Gruvbox"]).unwrap();
+        assert!(cli.diff);
+        assert!(!cli.dry_run);
+
+        let options = RunOptions::from_cli(&cli).unwrap();
+        assert!(options.dry_run);
+        assert!(options.diff);
     }
 
     #[test]
@@ -1152,6 +1242,7 @@ mod tests {
             cwd: dir.clone(),
             no_hooks: false,
             dry_run: false,
+            diff: false,
             verbose: false,
             quiet: false,
         };

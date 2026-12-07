@@ -65,7 +65,7 @@
             inherit version;
             src = colourmeSrc;
 
-            cargoHash = "sha256-uVk34ThjU98t/dh4aWJeJiYMPKhTO8iu/CXh5pOXWJ8=";
+            cargoHash = "sha256-rsOB8acp4amzhZ5HqFTGWVinzwFP5B6x/j0esKb8/Vo=";
 
             nativeBuildInputs = [ rustToolchain ];
 

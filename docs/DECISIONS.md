@@ -123,3 +123,25 @@ visible. Post-hook commands never inherit `colourme`'s stdout: without
 stderr. Hook stderr remains inherited so failures are never hidden. Moving
 progress off stdout is a breaking change for callers that scraped it, accepted
 pre-1.0 in exchange for a stable pipeline contract.
+
+## D15 — `--diff` prints unified diffs on stdout and implies `--dry-run`
+
+`--diff` is the inspection mode: it prints a unified diff per entry to stdout
+while the existing concise `would write` summary stays on stderr. It is
+implemented with `similar` rather than hand-rolled diffing. Because the point is
+to inspect a change before it happens, `--diff` implies `--dry-run`: it never
+writes files or runs post-hooks, even without the explicit flag. This keeps the
+safe behaviour impossible to forget and preserves the #16 stream contract.
+
+Existing destinations are diffed from their current UTF-8 contents using `a/`
+and `b/` headers. A missing destination is diffed from `/dev/null` and therefore
+shows additions only, making a new file obvious. If an existing destination
+cannot be read as UTF-8 (or cannot be read at all), colourme warns on stderr and
+falls back to the same `/dev/null` representation instead of failing or
+panicking; it still never writes. `--quiet` suppresses progress but not the diff
+because the diff is stdout data. Multiple entries print in processing order.
+
+A `--stdout` mode was rejected in favour of `--diff`: emitting raw rendered
+content would not show how it differs from what is currently on disk, and piping
+several entries together would be ambiguous.
+

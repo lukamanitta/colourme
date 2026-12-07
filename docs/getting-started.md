@@ -78,6 +78,8 @@ colourme --dry-run Gruvbox
 ```
 
 `--dry-run` resolves everything, prints the planned writes, and runs no hooks.
+Use `--diff` to print the exact rendered change as a unified diff on stdout
+without writing or running hooks; it implies `--dry-run`.
 
 ## Where to go next
 
