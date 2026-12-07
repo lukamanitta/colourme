@@ -88,14 +88,15 @@ fn apply_dest_root(destination: &Path, home: &Path, root: &Path) -> PathBuf {
 }
 
 /// Resolve a destination: `~` against `home`, absolute as-is, otherwise
-/// relative to `dest_root` (if set) or `cwd`. A `$HOME`-based destination is
-/// re-rooted to `dest_root` when one is set; a relative destination is resolved
-/// once against the root and is not re-rooted again.
+/// relative to `dest_root` (if set) or the directory containing the config
+/// file. A `$HOME`-based destination is re-rooted to `dest_root` when one is
+/// set; a relative destination is resolved once against the root and is not
+/// re-rooted again.
 pub fn resolve_destination(
     destination: &str,
     dest_root: Option<&Path>,
     home: &Path,
-    cwd: &Path,
+    config_dir: &Path,
 ) -> PathBuf {
     let expanded = expand_tilde(destination, home);
 
@@ -107,7 +108,7 @@ pub fn resolve_destination(
     } else {
         match dest_root {
             Some(root) => root.join(expanded),
-            None => cwd.join(expanded),
+            None => config_dir.join(expanded),
         }
     }
 }
@@ -196,69 +197,69 @@ mod tests {
 
     #[test]
     fn destinations_without_dest_root() {
-        let cwd = PathBuf::from("/tmp/work");
+        let config_dir = PathBuf::from("/tmp/cfg");
         assert_eq!(
-            resolve_destination("~/.config/x", None, &home(), &cwd),
+            resolve_destination("~/.config/x", None, &home(), &config_dir),
             PathBuf::from("/home/user/.config/x")
         );
         assert_eq!(
-            resolve_destination("/etc/x", None, &home(), &cwd),
+            resolve_destination("/etc/x", None, &home(), &config_dir),
             PathBuf::from("/etc/x")
         );
         assert_eq!(
-            resolve_destination("rel/x", None, &home(), &cwd),
-            PathBuf::from("/tmp/work/rel/x")
+            resolve_destination("rel/x", None, &home(), &config_dir),
+            PathBuf::from("/tmp/cfg/rel/x")
         );
     }
 
     #[test]
     fn destinations_re_root_under_home() {
-        let cwd = PathBuf::from("/tmp/work");
+        let config_dir = PathBuf::from("/tmp/cfg");
         let root = Path::new("/out");
         assert_eq!(
-            resolve_destination("~/.config/x", Some(root), &home(), &cwd),
+            resolve_destination("~/.config/x", Some(root), &home(), &config_dir),
             PathBuf::from("/out/.config/x")
         );
         assert_eq!(
-            resolve_destination("~", Some(root), &home(), &cwd),
+            resolve_destination("~", Some(root), &home(), &config_dir),
             PathBuf::from("/out")
         );
         assert_eq!(
-            resolve_destination("/etc/x", Some(root), &home(), &cwd),
+            resolve_destination("/etc/x", Some(root), &home(), &config_dir),
             PathBuf::from("/etc/x")
         );
         assert_eq!(
-            resolve_destination("/home/user2/x", Some(root), &home(), &cwd),
+            resolve_destination("/home/user2/x", Some(root), &home(), &config_dir),
             PathBuf::from("/home/user2/x")
         );
     }
 
     #[test]
     fn relative_destinations_use_dest_root() {
-        let cwd = PathBuf::from("/tmp/work");
+        let config_dir = PathBuf::from("/tmp/cfg");
         let root = Path::new("/out");
         assert_eq!(
-            resolve_destination("rel/x", Some(root), &home(), &cwd),
+            resolve_destination("rel/x", Some(root), &home(), &config_dir),
             PathBuf::from("/out/rel/x")
         );
     }
 
     #[test]
     fn relative_destinations_do_not_double_re_root_under_home() {
-        let cwd = PathBuf::from("/tmp/work");
+        let config_dir = PathBuf::from("/tmp/cfg");
         let root = Path::new("/home/user/tmp/out");
         assert_eq!(
-            resolve_destination("rel/x", Some(root), &home(), &cwd),
+            resolve_destination("rel/x", Some(root), &home(), &config_dir),
             PathBuf::from("/home/user/tmp/out/rel/x")
         );
     }
 
     #[test]
     fn absolute_home_destinations_still_re_root() {
-        let cwd = PathBuf::from("/tmp/work");
+        let config_dir = PathBuf::from("/tmp/cfg");
         let root = Path::new("/home/user/tmp/out");
         assert_eq!(
-            resolve_destination("/home/user/.config/x", Some(root), &home(), &cwd),
+            resolve_destination("/home/user/.config/x", Some(root), &home(), &config_dir),
             PathBuf::from("/home/user/tmp/out/.config/x")
         );
     }

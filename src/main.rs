@@ -97,7 +97,6 @@ struct RunOptions {
     schemes_dir: PathBuf,
     dest_root: Option<PathBuf>,
     home: PathBuf,
-    cwd: PathBuf,
     no_hooks: bool,
     dry_run: bool,
     diff: bool,
@@ -120,7 +119,6 @@ impl RunOptions {
                 .as_deref()
                 .map(|root| paths::resolve_dest_root(root, &cwd)),
             home,
-            cwd,
             no_hooks: cli.no_hooks,
             // --diff inspects the rendered content, so it must never write or
             // run hooks either.
@@ -482,7 +480,7 @@ fn write_entries(
             &entry.destination,
             options.dest_root.as_deref(),
             &options.home,
-            &options.cwd,
+            options.config_dir(),
         );
 
         let resolved_content =
@@ -881,7 +879,6 @@ mod tests {
             schemes_dir: PathBuf::new(),
             dest_root: None,
             home: paths::home_dir().unwrap(),
-            cwd: paths::current_dir().unwrap(),
             no_hooks: false,
             dry_run: false,
             diff: false,
@@ -1286,7 +1283,6 @@ mod tests {
             schemes_dir: PathBuf::new(),
             dest_root: Some(out.clone()),
             home,
-            cwd: dir.clone(),
             no_hooks: false,
             dry_run: false,
             diff: false,
