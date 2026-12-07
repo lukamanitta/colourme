@@ -18,13 +18,21 @@ scheme.
 | `--config` | `PATH` | Config TOML to use |
 | `--schemes-dir` | `DIR` | Directory of `<scheme>.toml` files |
 | `--dest-root` | `DIR` | Re-root `$HOME`-based destinations under `DIR` |
-| `--no-hooks` | — | Render and write, but run no `post_hook` commands |
-| `--dry-run` | — | Resolve everything, run nothing, and write nothing |
+| `--no-hooks` | — | Write everything, then report skipped `post_hook` commands without running them |
+| `--dry-run` | — | Resolve everything, run nothing, and write nothing; report in entry order |
 | `--diff` | — | Print a unified diff to stdout; implies `--dry-run` |
 | `--verbose` | — | Print the output of `post_hook` commands |
 | `--quiet` | — | Suppress progress messages; warnings and errors still print |
 | `-h`, `--help` | — | Print help and exit 0 |
 | `-V`, `--version` | — | Print version and exit 0 |
+
+## Entry order and hook timing
+
+Config entries are processed in declaration order, not alphabetically. All
+entries are written before any `post_hook` runs; hooks then run in declaration
+order. A write error aborts the run before any hook starts. A failed hook does
+not stop later hooks: failures are collected and the run exits `1` with one
+summary. See [configuration.md](configuration.md#writes-and-post-hooks).
 
 ## Environment variables
 
@@ -109,7 +117,8 @@ Live apply:
 colourme Gruvbox
 ```
 
-Preview without writing or running hooks:
+Preview without writing or running hooks. Reports list every `would write` in
+declaration order, then every `would run post-hook`:
 
 ```bash
 colourme --dry-run Gruvbox

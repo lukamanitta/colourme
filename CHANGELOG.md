@@ -19,6 +19,13 @@ breaking changes, and patch releases are for fixes.
 
 ### Changed
 
+- **Breaking:** config entries are now processed in declaration order instead
+  of alphabetically. All entries are written before any `post_hook` runs, and
+  hooks then run in declaration order, so a hook can rely on every destination
+  from the same run. A write failure aborts remaining writes and runs no hooks;
+  hook failures are still collected across all hooks and exit `1`. Dry-run and
+  `--no-hooks` reports follow the same ordering. Existing configs need no
+  changes.
 - **Breaking:** stdout now carries only machine-readable data, starting with
   `--list` scheme names. Progress/status messages, warnings, and errors all go
   to stderr, so piped output is clean.

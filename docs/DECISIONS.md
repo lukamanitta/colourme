@@ -145,3 +145,32 @@ A `--stdout` mode was rejected in favour of `--diff`: emitting raw rendered
 content would not show how it differs from what is currently on disk, and piping
 several entries together would be ambiguous.
 
+## D16 — Declaration order is preserved; all writes precede all hooks
+
+The `toml` crate is built with `preserve_order`, so `toml::Table` keeps the
+order keys appear in the file. Entries are processed in that order rather than
+alphabetically: progress messages, writes, diffs, and hooks all follow the
+author's declaration order. Configs need no changes; the ordering guarantee is
+new, and changing from sorted to declaration order is an accepted pre-1.0
+breaking change.
+
+Writes and hooks are sequenced in separate phases. Every entry is rendered and
+written first, then hooks run in declaration order. Previously `render_entry`
+ran a hook immediately after writing its own entry, so a hook could observe the
+filesystem before later entries existed. A reload hook commonly needs the whole
+theme tree in place, so deferring hooks makes that pattern reliable. The
+rendering cache is still shared across both phases, so expressions resolved in
+templates are reused by hooks rather than drawn again.
+
+Failure behaviour is intentionally asymmetric. A write error is fail-fast: later
+entries are not written and no hooks run, because running hooks against a
+half-written tree is worse than stopping. A hook failure is aggregated instead: every remaining hook still runs, failures
+(including hook expression resolution errors) are collected, and one summary is
+returned so the process exits `1`. This preserves D5 while moving the phase
+boundary.
+
+Dry-run and `--no-hooks` keep their existing no-write/no-execute contracts but
+report in the new sequence: all `would write` messages (and diffs) in
+declaration order, then all `would run post-hook` or skipped-hook messages in
+declaration order.
+

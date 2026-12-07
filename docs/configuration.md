@@ -24,6 +24,26 @@ Unknown fields in an entry are rejected, so a typo such as `post_hoook` fails
 instead of silently skipping the hook. A malformed config names the offending
 entry and field, lists the allowed fields, and exits `1`.
 
+## Entry order
+
+Entries are processed in the order they are declared in the file, not
+alphabetically. Declaration order controls:
+
+- progress messages and `--diff` output;
+- the order files are written; and
+- the order `post_hook` commands run.
+
+```toml
+[zebra]   # processed first
+# ...
+
+[alpha]   # processed second, even though it sorts first
+# ...
+```
+
+Existing configs need no changes; only the processing order differs from
+previous releases, where entries were sorted by name.
+
 ## Path resolution
 
 ### Config path
@@ -73,18 +93,29 @@ Destinations outside `$HOME` are left unchanged. A config that targets such an
 absolute path will fail at write time when rendered into a sandbox that does
 not contain it.
 
-## Post-hooks
+## Writes and post-hooks
 
-`post_hook` runs after its entry has been written. It is executed with:
+Every entry is rendered and written before any hook runs. Only once all writes
+have succeeded does `colourme` run the `post_hook` commands, in declaration
+order. A hook can therefore rely on every destination from the same run already
+existing, regardless of where its own entry appears in the config.
+
+A write error is fail-fast: the run stops immediately, remaining entries are
+not written, and no hooks run at all.
+
+Each hook is executed with:
 
 ```sh
 sh -c '<resolved command>'
 ```
 
-Hooks run per entry. A failed hook does not stop later entries from being
-written; failures are collected and the process exits `1` with a summary.
+A failed hook does not stop later hooks from running. Hook resolution and
+execution failures are collected, every remaining hook still runs, and the
+process exits `1` with one aggregated summary at the end.
 
-No hooks run under `--dry-run`, `--diff`, or `--no-hooks`.
+No hooks run under `--dry-run`, `--diff`, or `--no-hooks`. `--no-hooks` writes
+every file first, then reports each skipped hook in declaration order.
+`--dry-run` takes precedence and writes nothing.
 
 Hook stdout is discarded unless `--verbose` is passed, in which case it is
 relayed to stderr. It never reaches `colourme`'s stdout. Hook stderr remains
@@ -104,7 +135,11 @@ colourme --diff Gruvbox
 `b/` paths; a missing destination is diffed from `/dev/null`, so a new file
 appears as additions only. If an existing destination is not valid UTF-8,
 `colourme` warns on stderr and shows the rendered content as a new file.
-`--quiet` suppresses progress but never the diff.
+
+`--quiet` suppresses progress but never the diff. Dry-run reports follow the
+same sequencing as a real run: every `would write` message (and every diff) is
+printed in declaration order first, then all `would run post-hook` messages in
+declaration order.
 
 ## Writes
 
