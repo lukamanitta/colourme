@@ -112,6 +112,33 @@ mod tests {
     }
 
     #[test]
+    fn test_config_preserves_declaration_order() {
+        let config = Config::new(
+            r#"
+            [zebra]
+            template = "/t/zebra"
+            destination = "/d/zebra"
+
+            [alpha]
+            template = "/t/alpha"
+            destination = "/d/alpha"
+
+            [mango]
+            template = "/t/mango"
+            destination = "/d/mango"
+            "#,
+        )
+        .unwrap();
+
+        let names: Vec<&str> = config
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["zebra", "alpha", "mango"]);
+    }
+
+    #[test]
     fn test_config_rejects_invalid_toml() {
         let err = Config::new("this is not toml =").unwrap_err();
         assert!(err.starts_with("Failed to parse config:"), "got: {}", err);

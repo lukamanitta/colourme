@@ -18,7 +18,7 @@ use regex::Regex;
 use similar::TextDiff;
 use toml::Table;
 
-use config::{Config, ConfigEntry};
+use config::Config;
 
 const TEMPLATE_EXPR_REGEX_STR: &str = r"\{\{(.*?)\}\}";
 
@@ -454,6 +454,117 @@ fn missing_scheme_keys(
     warnings
 }
 
+/// A post-hook deferred until every entry has been written.
+struct PendingHook {
+    entry_name: String,
+    post_hook: String,
+}
+
+/// Render and write every entry in `config`, in declaration order.
+///
+/// All writes happen here and any write error aborts the run, so callers only
+/// reach the hook phase when every destination was written successfully. Hooks
+/// are returned in declaration order rather than run inline: a hook may depend
+/// on a file written by a later entry.
+fn write_entries(
+    config: &Config,
+    engine: &TemplateEngine,
+    colour_definitions: &mut Vec<ColourDefinition>,
+    regex: &Regex,
+    options: &RunOptions,
+) -> Result<Vec<PendingHook>, String> {
+    let mut pending_hooks = Vec::new();
+
+    for entry in config.entries.iter() {
+        let template_path =
+            paths::resolve_template(&entry.template, options.config_dir(), &options.home);
+        let destination = paths::resolve_destination(
+            &entry.destination,
+            options.dest_root.as_deref(),
+            &options.home,
+            &options.cwd,
+        );
+
+        let resolved_content =
+            render_template_file(&template_path, engine, colour_definitions, regex)?;
+
+        if options.dry_run {
+            progress(
+                options.quiet,
+                format_args!(
+                    "[{}] would write {} ({} bytes)",
+                    entry.name,
+                    destination.display(),
+                    resolved_content.len()
+                ),
+            );
+            if options.diff {
+                print_diff(&entry.name, &destination, &resolved_content);
+            }
+        } else {
+            progress(
+                options.quiet,
+                format_args!("[{}] Writing to {}...", entry.name, destination.display()),
+            );
+            output::write_atomically(&destination, &resolved_content)?;
+        }
+
+        if let Some(post_hook) = &entry.post_hook {
+            pending_hooks.push(PendingHook {
+                entry_name: entry.name.clone(),
+                post_hook: post_hook.clone(),
+            });
+        }
+    }
+
+    Ok(pending_hooks)
+}
+
+/// Run (or report) pending hooks in declaration order.
+///
+/// Hook resolution and execution failures are collected rather than aborting,
+/// so one broken hook cannot prevent later hooks from running. Callers report
+/// the aggregate once the phase finishes.
+fn run_post_hooks(
+    pending_hooks: Vec<PendingHook>,
+    engine: &TemplateEngine,
+    colour_definitions: &mut Vec<ColourDefinition>,
+    regex: &Regex,
+    options: &RunOptions,
+    failures: &mut Vec<String>,
+) {
+    for PendingHook {
+        entry_name,
+        post_hook,
+    } in pending_hooks
+    {
+        if options.dry_run {
+            match resolve_post_hook(&post_hook, engine, colour_definitions, regex) {
+                Ok(resolved) => progress(
+                    options.quiet,
+                    format_args!("[{}] would run post-hook: {}", entry_name, resolved),
+                ),
+                Err(e) => failures.push(e),
+            }
+        } else if options.no_hooks {
+            progress(
+                options.quiet,
+                format_args!("[{}] skipping post-hook (--no-hooks)", entry_name),
+            );
+        } else if let Err(e) = run_post_hook(
+            &entry_name,
+            &post_hook,
+            engine,
+            colour_definitions,
+            regex,
+            options.verbose,
+            options.quiet,
+        ) {
+            failures.push(e);
+        }
+    }
+}
+
 /// Render every entry in `config` using an already-loaded scheme file.
 fn run_scheme_file(options: &RunOptions, colourscheme_path: &Path) -> Result<(), String> {
     let colourscheme_table = load_colorscheme_from_path(colourscheme_path)?;
@@ -473,17 +584,23 @@ fn run_scheme_file(options: &RunOptions, colourscheme_path: &Path) -> Result<(),
         eprintln!("warning: {}", warning);
     }
 
+    let pending_hooks = write_entries(
+        &config,
+        &engine,
+        &mut colour_definitions,
+        &template_expr_regex,
+        options,
+    )?;
+
     let mut hook_failures: Vec<String> = Vec::new();
-    for entry in config.entries.iter() {
-        render_entry(
-            entry,
-            &engine,
-            &mut colour_definitions,
-            &template_expr_regex,
-            options,
-            &mut hook_failures,
-        )?;
-    }
+    run_post_hooks(
+        pending_hooks,
+        &engine,
+        &mut colour_definitions,
+        &template_expr_regex,
+        options,
+        &mut hook_failures,
+    );
 
     if !hook_failures.is_empty() {
         return Err(format!(
@@ -491,76 +608,6 @@ fn run_scheme_file(options: &RunOptions, colourscheme_path: &Path) -> Result<(),
             hook_failures.len(),
             hook_failures.join("\n")
         ));
-    }
-
-    Ok(())
-}
-
-fn render_entry(
-    entry: &ConfigEntry,
-    engine: &TemplateEngine,
-    colour_definitions: &mut Vec<ColourDefinition>,
-    regex: &Regex,
-    options: &RunOptions,
-    hook_failures: &mut Vec<String>,
-) -> Result<(), String> {
-    let template_path =
-        paths::resolve_template(&entry.template, options.config_dir(), &options.home);
-    let destination = paths::resolve_destination(
-        &entry.destination,
-        options.dest_root.as_deref(),
-        &options.home,
-        &options.cwd,
-    );
-
-    let resolved_content = render_template_file(&template_path, engine, colour_definitions, regex)?;
-
-    if options.dry_run {
-        progress(
-            options.quiet,
-            format_args!(
-                "[{}] would write {} ({} bytes)",
-                entry.name,
-                destination.display(),
-                resolved_content.len()
-            ),
-        );
-        if let Some(post_hook) = &entry.post_hook {
-            let resolved = resolve_post_hook(post_hook, engine, colour_definitions, regex)?;
-            progress(
-                options.quiet,
-                format_args!("[{}] would run post-hook: {}", entry.name, resolved),
-            );
-        }
-        if options.diff {
-            print_diff(&entry.name, &destination, &resolved_content);
-        }
-        return Ok(());
-    }
-
-    progress(
-        options.quiet,
-        format_args!("[{}] Writing to {}...", entry.name, destination.display()),
-    );
-    output::write_atomically(&destination, &resolved_content)?;
-
-    if let Some(post_hook) = &entry.post_hook {
-        if options.no_hooks {
-            progress(
-                options.quiet,
-                format_args!("[{}] skipping post-hook (--no-hooks)", entry.name),
-            );
-        } else if let Err(e) = run_post_hook(
-            &entry.name,
-            post_hook,
-            engine,
-            colour_definitions,
-            regex,
-            options.verbose,
-            options.quiet,
-        ) {
-            hook_failures.push(e);
-        }
     }
 
     Ok(())

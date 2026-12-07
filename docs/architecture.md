@@ -23,14 +23,16 @@ CLI -> RunOptions -> scheme + config loading -> template rendering
 1. Load the scheme TOML and config TOML.
 2. Build a `TemplateEngine` over the scheme.
 3. Warn about blocks that reference missing scheme keys and have no fallback.
-4. For each config entry:
+4. For each config entry, in declaration order:
    - resolve the template path;
    - read the template;
    - resolve every `{{ ... }}` block;
    - resolve the destination path;
-   - write the rendered output atomically;
-   - run the entry's `post_hook`, unless disabled.
-5. Aggregate hook failures and return one error if any failed.
+   - write the rendered output atomically, or report it in dry-run mode.
+   A write error aborts here, before any hook runs.
+5. Run the collected `post_hook` commands, in declaration order, unless hooks
+   are disabled or this is a dry run.
+6. Aggregate hook failures and return one error if any failed.
 
 ## Resolution cache
 
