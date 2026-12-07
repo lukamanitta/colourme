@@ -10,8 +10,18 @@ breaking changes, and patch releases are for fixes.
 
 ### Added
 
+- `--quiet` to suppress progress/status messages while keeping warnings and
+  errors.
 - Shell completions for flags and scheme names, registered with
   `COMPLETE=<shell>` and kept current from the schemes directory.
+
+### Changed
+
+- **Breaking:** stdout now carries only machine-readable data, starting with
+  `--list` scheme names. Progress/status messages, warnings, and errors all go
+  to stderr, so piped output is clean.
+- Post-hook stdout is never inherited by the process. With `--verbose` it is
+  relayed to stderr; otherwise it is discarded.
 
 ## [0.2.0] - 2026-12-01
 

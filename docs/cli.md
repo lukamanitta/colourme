@@ -21,6 +21,7 @@ scheme.
 | `--no-hooks` | — | Render and write, but run no `post_hook` commands |
 | `--dry-run` | — | Resolve everything, run nothing, and write nothing |
 | `--verbose` | — | Print the output of `post_hook` commands |
+| `--quiet` | — | Suppress progress messages; warnings and errors still print |
 | `-h`, `--help` | — | Print help and exit 0 |
 | `-V`, `--version` | — | Print version and exit 0 |
 
@@ -85,12 +86,18 @@ completions for a child process, set `COMPLETE=` or `COMPLETE=0`.
 
 ## Output streams
 
-- Progress messages currently go to stdout.
-- Warnings and errors go to stderr.
-- Post-hook stdout is discarded unless `--verbose` is set.
-- Post-hook stderr is always inherited.
+`colourme` keeps data and diagnostics on separate streams so output can be
+piped reliably:
 
-A stricter stdout/stderr contract and `--quiet` are planned in issue #16.
+- **stdout** carries machine-readable data only. Today that is the scheme names
+  printed by `--list`, one per line.
+- **stderr** carries everything else: progress/status messages, warnings, and
+  errors.
+- Post-hook stdout never reaches `colourme`'s stdout. Without `--verbose` it is
+  discarded; with `--verbose` it is relayed to stderr.
+- Post-hook stderr is always inherited.
+- `--quiet` suppresses progress/status messages only. Warnings and errors still
+  print, and it does not conflict with `--verbose`.
 
 ## Examples
 

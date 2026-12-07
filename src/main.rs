@@ -75,6 +75,10 @@ struct Cli {
     /// Print the output of post-hook commands.
     #[arg(long)]
     verbose: bool,
+
+    /// Suppress progress messages (warnings and errors still print).
+    #[arg(long)]
+    quiet: bool,
 }
 
 struct ColourDefinition {
@@ -92,6 +96,7 @@ struct RunOptions {
     no_hooks: bool,
     dry_run: bool,
     verbose: bool,
+    quiet: bool,
 }
 
 impl RunOptions {
@@ -113,6 +118,7 @@ impl RunOptions {
             no_hooks: cli.no_hooks,
             dry_run: cli.dry_run,
             verbose: cli.verbose,
+            quiet: cli.quiet,
         })
     }
 
@@ -253,6 +259,15 @@ fn render_template_file(
     process_template_content(&template_content, engine, colour_definitions, regex)
 }
 
+/// Print a progress message to stderr unless `--quiet` is set.
+///
+/// stdout is reserved for machine-readable output, so status never goes there.
+fn progress(quiet: bool, message: std::fmt::Arguments<'_>) {
+    if !quiet {
+        eprintln!("{}", message);
+    }
+}
+
 fn run_post_hook(
     entry_name: &str,
     post_hook: &str,
@@ -260,24 +275,47 @@ fn run_post_hook(
     colour_definitions: &mut Vec<ColourDefinition>,
     regex: &Regex,
     verbose: bool,
+    quiet: bool,
 ) -> Result<(), String> {
     let resolved_post_hook = resolve_post_hook(post_hook, engine, colour_definitions, regex)?;
 
-    println!(
-        "[{}] Executing post-hook: {}",
-        entry_name, resolved_post_hook
+    progress(
+        quiet,
+        format_args!(
+            "[{}] Executing post-hook: {}",
+            entry_name, resolved_post_hook
+        ),
     );
 
     let mut command = std::process::Command::new("sh");
     command.arg("-c").arg(&resolved_post_hook);
 
-    // Keep hook output out of the normal run unless explicitly requested; errors
-    // still go to stderr so failures are visible.
-    if !verbose {
+    // Hook stdout must never reach colourme's stdout, which carries only
+    // machine-readable data. With --verbose, relay it to stderr so it stays
+    // visible without corrupting pipes; otherwise discard it. Hook stderr stays
+    // inherited so failures are visible either way.
+    if verbose {
+        command.stdout(std::process::Stdio::piped());
+    } else {
         command.stdout(std::process::Stdio::null());
     }
 
-    let status = command.status().map_err(|e| {
+    let mut child = command.spawn().map_err(|e| {
+        format!(
+            "[{}] Failed to execute post-hook command '{}': {}",
+            entry_name, resolved_post_hook, e
+        )
+    })?;
+
+    if verbose {
+        if let Some(mut hook_stdout) = child.stdout.take() {
+            let mut stderr = std::io::stderr().lock();
+            std::io::copy(&mut hook_stdout, &mut stderr)
+                .map_err(|e| format!("[{}] Failed to read post-hook output: {}", entry_name, e))?;
+        }
+    }
+
+    let status = child.wait().map_err(|e| {
         format!(
             "[{}] Failed to execute post-hook command '{}': {}",
             entry_name, resolved_post_hook, e
@@ -405,25 +443,37 @@ fn render_entry(
     let resolved_content = render_template_file(&template_path, engine, colour_definitions, regex)?;
 
     if options.dry_run {
-        println!(
-            "[{}] would write {} ({} bytes)",
-            entry.name,
-            destination.display(),
-            resolved_content.len()
+        progress(
+            options.quiet,
+            format_args!(
+                "[{}] would write {} ({} bytes)",
+                entry.name,
+                destination.display(),
+                resolved_content.len()
+            ),
         );
         if let Some(post_hook) = &entry.post_hook {
             let resolved = resolve_post_hook(post_hook, engine, colour_definitions, regex)?;
-            println!("[{}] would run post-hook: {}", entry.name, resolved);
+            progress(
+                options.quiet,
+                format_args!("[{}] would run post-hook: {}", entry.name, resolved),
+            );
         }
         return Ok(());
     }
 
-    println!("[{}] Writing to {}...", entry.name, destination.display());
+    progress(
+        options.quiet,
+        format_args!("[{}] Writing to {}...", entry.name, destination.display()),
+    );
     output::write_atomically(&destination, &resolved_content)?;
 
     if let Some(post_hook) = &entry.post_hook {
         if options.no_hooks {
-            println!("[{}] skipping post-hook (--no-hooks)", entry.name);
+            progress(
+                options.quiet,
+                format_args!("[{}] skipping post-hook (--no-hooks)", entry.name),
+            );
         } else if let Err(e) = run_post_hook(
             &entry.name,
             post_hook,
@@ -431,6 +481,7 @@ fn render_entry(
             colour_definitions,
             regex,
             options.verbose,
+            options.quiet,
         ) {
             hook_failures.push(e);
         }
@@ -711,6 +762,7 @@ mod tests {
             no_hooks: false,
             dry_run: false,
             verbose: false,
+            quiet: false,
         }
     }
 
@@ -926,6 +978,7 @@ mod tests {
             "/out",
             "--dry-run",
             "--verbose",
+            "--quiet",
             "Gruvbox",
         ])
         .unwrap();
@@ -936,6 +989,7 @@ mod tests {
         assert_eq!(cli.dest_root.as_deref(), Some(Path::new("/out")));
         assert!(cli.dry_run);
         assert!(cli.verbose);
+        assert!(cli.quiet);
     }
 
     #[test]
@@ -1099,6 +1153,7 @@ mod tests {
             no_hooks: false,
             dry_run: false,
             verbose: false,
+            quiet: false,
         };
         run_scheme_file(&options, &scheme_path).unwrap();
 
@@ -1217,8 +1272,16 @@ mod tests {
         let mut definitions = Vec::new();
         let regex = Regex::new(TEMPLATE_EXPR_REGEX_STR).unwrap();
 
-        let err =
-            run_post_hook("entry", "exit 3", &engine, &mut definitions, &regex, false).unwrap_err();
+        let err = run_post_hook(
+            "entry",
+            "exit 3",
+            &engine,
+            &mut definitions,
+            &regex,
+            false,
+            false,
+        )
+        .unwrap_err();
         assert!(err.contains("non-zero"), "got: {}", err);
     }
 
