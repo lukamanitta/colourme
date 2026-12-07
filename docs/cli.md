@@ -46,7 +46,8 @@ If `XDG_CONFIG_HOME` is unset or empty, `$HOME/.config` is used.
 
 Completions cover flags and scheme names. Scheme names are read from the
 schemes directory at completion time, so the list stays current as schemes are
-added or removed.
+added or removed. An empty or partial scheme word completes scheme names only;
+flags are offered once the current word starts with `-`.
 
 The registration script calls back into `colourme`, so register it from your
 shell config. Re-sourcing it after an upgrade keeps the script in step with the

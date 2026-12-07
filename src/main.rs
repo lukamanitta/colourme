@@ -637,8 +637,38 @@ fn execute(cli: &Cli) -> Result<(), String> {
     }
 }
 
+/// Build the command used for completion. Flag candidates are hidden unless the
+/// current word starts with `-`, so an empty word completes scheme names only.
+fn completion_command() -> clap::Command {
+    let mut command = Cli::command();
+    command.build();
+
+    if let Some(current) = completion_current_word() {
+        if !current.to_string_lossy().starts_with('-') {
+            let option_ids: Vec<String> = command
+                .get_arguments()
+                .filter(|arg| arg.get_index().is_none())
+                .map(|arg| arg.get_id().to_string())
+                .collect();
+
+            for id in option_ids {
+                command = command.mut_arg(id, |arg| arg.hide(true));
+            }
+        }
+    }
+
+    command
+}
+
+/// The word currently being completed, as passed by the shell after `--`.
+fn completion_current_word() -> Option<OsString> {
+    let args: Vec<OsString> = env::args_os().collect();
+    let escape = args.iter().position(|arg| arg == OsStr::new("--"))?;
+    args.get(escape + 1..)?.last().cloned()
+}
+
 fn main() {
-    clap_complete::CompleteEnv::with_factory(Cli::command).complete();
+    clap_complete::CompleteEnv::with_factory(completion_command).complete();
 
     let cli = Cli::parse();
 

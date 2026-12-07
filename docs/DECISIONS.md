@@ -102,7 +102,8 @@ directory and cannot be baked into a generated script. We use
 shell registration on demand, and an `ArgValueCompleter` reads the schemes
 directory for the positional. This also keeps the clap definition as the single
 source of truth for flags, and lets the completion read `--schemes-dir` from
-the in-progress command line.
+the in-progress command line. Flags are hidden from the candidate set unless
+the current word starts with `-`, so Tab on an empty word lists schemes first.
 
 A `completions` subcommand was rejected for the same reason as D4: `completions`
 must remain a valid scheme name. A `--completions` flag built on
