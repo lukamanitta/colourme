@@ -8,6 +8,8 @@ breaking changes, and patch releases are for fixes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - `--quiet` to suppress progress/status messages while keeping warnings and

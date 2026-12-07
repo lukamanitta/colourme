@@ -48,7 +48,7 @@
         ];
       };
 
-      version = "0.2.0";
+      version = "0.3.0";
     in
     {
       packages = eachSystem (
@@ -65,7 +65,7 @@
             inherit version;
             src = colourmeSrc;
 
-            cargoHash = "sha256-4osQiJ7qsw9nUgsFroYmW7ECMUR6COzkRKR5o3lEnew=";
+            cargoHash = "sha256-pn/jPXGggBuHbtY05OvUHlMDXELGjUkNcO3dT0ddWHY=";
 
             nativeBuildInputs = [ rustToolchain ];
 
