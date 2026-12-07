@@ -20,7 +20,9 @@ destination = "~/.config/ghostty/themes/Luka"
 | `destination` | yes | File to write |
 | `post_hook` | no | Shell command to run after the file is written |
 
-A malformed config names the offending entry and exits `1`.
+Unknown fields in an entry are rejected, so a typo such as `post_hoook` fails
+instead of silently skipping the hook. A malformed config names the offending
+entry and field, lists the allowed fields, and exits `1`.
 
 ## Path resolution
 

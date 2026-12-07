@@ -1,5 +1,16 @@
 use toml::Table;
 
+const ALLOWED_FIELDS: [&str; 3] = ["template", "destination", "post_hook"];
+
+/// Returns the first unknown field in sorted order, if any.
+fn unknown_field(entry_table: &Table) -> Option<&str> {
+    entry_table
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !ALLOWED_FIELDS.contains(key))
+        .min()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigEntry {
     pub name: String,
@@ -24,6 +35,15 @@ impl Config {
             let entry_table = value
                 .as_table()
                 .ok_or_else(|| format!("Config entry '{}' must be a table", key))?;
+
+            if let Some(unknown) = unknown_field(entry_table) {
+                return Err(format!(
+                    "Config entry '{}' has unknown field '{}' (allowed: {})",
+                    key,
+                    unknown,
+                    ALLOWED_FIELDS.join(", ")
+                ));
+            }
 
             let template = entry_table
                 .get("template")
@@ -121,5 +141,39 @@ mod tests {
     fn test_config_rejects_non_table_entry() {
         let err = Config::new("hypr = \"nope\"\n").unwrap_err();
         assert!(err.contains("'hypr'"), "got: {}", err);
+    }
+
+    #[test]
+    fn test_config_rejects_unknown_field_typo() {
+        let err = Config::new(
+            "[hypr]\ntemplate = \"/t/hypr.lua\"\ndestination = \"/d/hypr.lua\"\npost_hoook = \"hyprctl reload\"\n",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            "Config entry 'hypr' has unknown field 'post_hoook' (allowed: template, destination, post_hook)"
+        );
+    }
+
+    #[test]
+    fn test_config_reports_first_unknown_field_in_sorted_order() {
+        let err = Config::new(
+            "[hypr]\ntemplate = \"/t/hypr.lua\"\ndestination = \"/d/hypr.lua\"\nzebra = 1\nalpha = 2\n",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            "Config entry 'hypr' has unknown field 'alpha' (allowed: template, destination, post_hook)"
+        );
+    }
+
+    #[test]
+    fn test_config_accepts_only_allowed_fields() {
+        let config = Config::new(
+            "[hypr]\ntemplate = \"/t/hypr.lua\"\ndestination = \"/d/hypr.lua\"\npost_hook = \"hyprctl reload\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.entries.len(), 1);
+        assert_eq!(config.entries[0].name, "hypr");
     }
 }
