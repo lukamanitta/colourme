@@ -7,11 +7,13 @@ mod paths;
 use engine::TemplateEngine;
 
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser, ValueHint};
+use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
 use regex::Regex;
 use toml::Table;
 
@@ -29,7 +31,11 @@ const TEMPLATE_EXPR_REGEX_STR: &str = r"\{\{(.*?)\}\}";
 )]
 struct Cli {
     /// Scheme name to render.
-    #[arg(value_name = "SCHEME", required_unless_present = "list")]
+    #[arg(
+        value_name = "SCHEME",
+        required_unless_present = "list",
+        add = ArgValueCompleter::new(complete_scheme)
+    )]
     scheme: Option<String>,
 
     /// List available schemes instead of rendering one.
@@ -37,15 +43,25 @@ struct Cli {
     list: bool,
 
     /// Config TOML to use.
-    #[arg(long, value_name = "PATH", env = "COLOURME_CONFIG")]
+    #[arg(
+        long,
+        value_name = "PATH",
+        env = "COLOURME_CONFIG",
+        value_hint = ValueHint::FilePath
+    )]
     config: Option<PathBuf>,
 
     /// Directory of `<scheme>.toml` files.
-    #[arg(long = "schemes-dir", value_name = "DIR", env = "COLOURME_SCHEMES_DIR")]
+    #[arg(
+        long = "schemes-dir",
+        value_name = "DIR",
+        env = "COLOURME_SCHEMES_DIR",
+        value_hint = ValueHint::DirPath
+    )]
     schemes_dir: Option<PathBuf>,
 
     /// Re-root `$HOME`-based destinations under this directory.
-    #[arg(long = "dest-root", value_name = "DIR")]
+    #[arg(long = "dest-root", value_name = "DIR", value_hint = ValueHint::DirPath)]
     dest_root: Option<PathBuf>,
 
     /// Render and write, but run no post-hook commands.
@@ -458,6 +474,61 @@ fn available_schemes(schemes_dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// Complete scheme names for the positional argument.
+fn complete_scheme(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Some(schemes_dir) = completion_schemes_dir() else {
+        return Vec::new();
+    };
+
+    scheme_candidates(&current.to_string_lossy(), &schemes_dir)
+}
+
+fn scheme_candidates(current: &str, schemes_dir: &Path) -> Vec<CompletionCandidate> {
+    available_schemes(schemes_dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| name.starts_with(current))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+/// The schemes directory to read while completing. Completion runs before
+/// `Cli::parse`, so this resolves the environment and raw command line itself.
+fn completion_schemes_dir() -> Option<PathBuf> {
+    let home = paths::home_dir().ok()?;
+    let xdg_env = env::var("XDG_CONFIG_HOME").ok();
+    let xdg = paths::xdg_config_home(xdg_env.as_deref(), &home);
+
+    // Match clap's precedence: a flag beats the environment variable.
+    let explicit = schemes_dir_from_args(env::args_os()).or_else(|| {
+        env::var_os("COLOURME_SCHEMES_DIR")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    });
+
+    Some(paths::resolve_schemes_dir(explicit.as_deref(), &home, &xdg))
+}
+
+/// Recover `--schemes-dir` from the words the shell passed for completion.
+fn schemes_dir_from_args(args: impl Iterator<Item = OsString>) -> Option<PathBuf> {
+    let mut args = args;
+    while let Some(arg) = args.next() {
+        let arg = arg.to_string_lossy();
+        if let Some(value) = arg.strip_prefix("--schemes-dir=") {
+            if !value.is_empty() {
+                return Some(PathBuf::from(value));
+            }
+        } else if arg == "--schemes-dir" {
+            return args
+                .next()
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from);
+        }
+    }
+
+    None
+}
+
 fn list_schemes(schemes_dir: &Path) -> Result<(), String> {
     for name in available_schemes(schemes_dir)? {
         println!("{}", name);
@@ -567,6 +638,8 @@ fn execute(cli: &Cli) -> Result<(), String> {
 }
 
 fn main() {
+    clap_complete::CompleteEnv::with_factory(Cli::command).complete();
+
     let cli = Cli::parse();
 
     if let Err(e) = execute(&cli) {
@@ -903,6 +976,65 @@ mod tests {
     fn test_available_schemes_errors_on_missing_dir() {
         let missing = unique_temp_dir("missing").join("nope");
         assert!(available_schemes(&missing).is_err());
+    }
+
+    #[test]
+    fn test_scheme_candidates_filter_and_skip_underscored() {
+        let dir = unique_temp_dir("candidates");
+        fs::write(dir.join("Gruvbox.toml"), "").unwrap();
+        fs::write(dir.join("Catppuccin.toml"), "").unwrap();
+        fs::write(dir.join("_template.toml"), "").unwrap();
+        fs::write(dir.join("notes.txt"), "").unwrap();
+
+        let candidates = |current: &str| {
+            scheme_candidates(current, &dir)
+                .into_iter()
+                .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(candidates("Gr"), vec!["Gruvbox".to_string()]);
+        assert_eq!(
+            candidates(""),
+            vec!["Catppuccin".to_string(), "Gruvbox".to_string()]
+        );
+        assert!(candidates("Nope").is_empty());
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_schemes_dir_from_completion_args() {
+        let args = |values: &[&str]| {
+            values
+                .iter()
+                .copied()
+                .map(OsString::from)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            schemes_dir_from_args(
+                args(&[
+                    "colourme",
+                    "--",
+                    "colourme",
+                    "--schemes-dir",
+                    "/tmp/s",
+                    "Gr"
+                ])
+                .into_iter()
+            ),
+            Some(PathBuf::from("/tmp/s"))
+        );
+        assert_eq!(
+            schemes_dir_from_args(args(&["colourme", "--schemes-dir=/tmp/s"]).into_iter()),
+            Some(PathBuf::from("/tmp/s"))
+        );
+        assert_eq!(
+            schemes_dir_from_args(args(&["colourme", "Gruvbox"]).into_iter()),
+            None
+        );
     }
 
     #[test]
