@@ -83,6 +83,29 @@ fn scheme_names_are_completed_for_supported_shells() {
 }
 
 #[test]
+fn flags_are_completed_only_after_a_dash() {
+    let dir = unique_temp_dir("completions-flags");
+    fs::write(dir.join("Gruvbox.toml"), "").unwrap();
+
+    let empty = [OsStr::new("colourme"), OsStr::new("")];
+    let stdout = complete("bash", Some(&dir), &empty, 1);
+    assert!(stdout.contains("Gruvbox"), "schemes should still complete");
+    assert!(
+        !stdout.lines().any(|line| line.starts_with('-')),
+        "flags should stay hidden for an empty word: {stdout:?}"
+    );
+
+    let dash = [OsStr::new("colourme"), OsStr::new("--")];
+    let stdout = complete("bash", None, &dash, 1);
+    assert!(
+        stdout.lines().any(|line| line == "--schemes-dir"),
+        "flags should complete after a dash: {stdout:?}"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn schemes_dir_flag_is_used_for_completion() {
     let dir = unique_temp_dir("completions-flag");
     fs::write(dir.join("Gruvbox.toml"), "").unwrap();
