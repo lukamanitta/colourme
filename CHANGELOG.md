@@ -25,6 +25,12 @@ breaking changes, and patch releases are for fixes.
 - Post-hook stdout is never inherited by the process. With `--verbose` it is
   relayed to stderr; otherwise it is discarded.
 
+### Fixed
+
+- Unknown fields in a config entry are rejected with an error naming the entry,
+  the offending field, and the allowed fields. Typos such as `post_hoook` no
+  longer silently skip the hook.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
