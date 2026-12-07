@@ -12,6 +12,8 @@ breaking changes, and patch releases are for fixes.
 
 - `--quiet` to suppress progress/status messages while keeping warnings and
   errors.
+- `--diff` to print a unified diff of each rendered file to stdout. It implies
+  `--dry-run`, so it never writes files or runs hooks.
 - Shell completions for flags and scheme names, registered with
   `COMPLETE=<shell>` and kept current from the schemes directory.
 

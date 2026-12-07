@@ -20,6 +20,7 @@ scheme.
 | `--dest-root` | `DIR` | Re-root `$HOME`-based destinations under `DIR` |
 | `--no-hooks` | — | Render and write, but run no `post_hook` commands |
 | `--dry-run` | — | Resolve everything, run nothing, and write nothing |
+| `--diff` | — | Print a unified diff to stdout; implies `--dry-run` |
 | `--verbose` | — | Print the output of `post_hook` commands |
 | `--quiet` | — | Suppress progress messages; warnings and errors still print |
 | `-h`, `--help` | — | Print help and exit 0 |
@@ -90,14 +91,15 @@ completions for a child process, set `COMPLETE=` or `COMPLETE=0`.
 piped reliably:
 
 - **stdout** carries machine-readable data only. Today that is the scheme names
-  printed by `--list`, one per line.
+  printed by `--list`, one per line, and the unified diffs printed by `--diff`.
 - **stderr** carries everything else: progress/status messages, warnings, and
   errors.
 - Post-hook stdout never reaches `colourme`'s stdout. Without `--verbose` it is
   discarded; with `--verbose` it is relayed to stderr.
 - Post-hook stderr is always inherited.
 - `--quiet` suppresses progress/status messages only. Warnings and errors still
-  print, and it does not conflict with `--verbose`.
+  print, and it does not conflict with `--verbose`. It does not suppress diff
+  output, which is data on stdout.
 
 ## Examples
 
@@ -112,6 +114,20 @@ Preview without writing or running hooks:
 ```bash
 colourme --dry-run Gruvbox
 ```
+
+Print a unified diff of the exact change `colourme` would make, without writing
+or running hooks:
+
+```bash
+colourme --diff Gruvbox
+```
+
+`--diff` implies `--dry-run`, so it is safe to inspect live destinations. A
+missing destination is diffed from `/dev/null`, so a new file appears as
+additions only. If an existing destination is not valid UTF-8, `colourme` warns
+on stderr and shows the rendered content as a new file instead. Diff text goes
+to stdout; the `would write` summary stays on stderr. `--quiet` does not
+suppress the diff.
 
 List schemes:
 

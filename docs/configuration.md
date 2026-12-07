@@ -82,11 +82,27 @@ sh -c '<resolved command>'
 Hooks run per entry. A failed hook does not stop later entries from being
 written; failures are collected and the process exits `1` with a summary.
 
-No hooks run under `--dry-run` or `--no-hooks`.
+No hooks run under `--dry-run`, `--diff`, or `--no-hooks`.
 
 Hook stdout is discarded unless `--verbose` is passed, in which case it is
 relayed to stderr. It never reaches `colourme`'s stdout. Hook stderr remains
 visible.
+
+## Previewing changes
+
+Use `--dry-run` to validate paths, templates, and hooks without writing files
+or running hooks. Add `--diff` (or use it instead) to print a unified diff of
+each rendered file to stdout:
+
+```bash
+colourme --diff Gruvbox
+```
+
+`--diff` implies `--dry-run`. An existing destination is diffed with `a/` and
+`b/` paths; a missing destination is diffed from `/dev/null`, so a new file
+appears as additions only. If an existing destination is not valid UTF-8,
+`colourme` warns on stderr and shows the rendered content as a new file.
+`--quiet` suppresses progress but never the diff.
 
 ## Writes
 
