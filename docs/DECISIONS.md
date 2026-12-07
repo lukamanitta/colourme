@@ -111,3 +111,15 @@ must remain a valid scheme name. A `--completions` flag built on
 flags, not runtime scheme names. Using the unstable engine is a pre-1.0
 trade-off; bump `clap_complete` deliberately and re-source completions after
 upgrades.
+
+## D14 — stdout is data, stderr is status; hook stdout is never inherited
+
+stdout is reserved for machine-readable output, starting with `--list` scheme
+names; all progress/status messages, warnings, and errors go to stderr. This
+keeps `colourme --list` (and future rendered content/diffs) safe to pipe. The
+`--quiet` flag gates progress/status messages only, so warnings and errors stay
+visible. Post-hook commands never inherit `colourme`'s stdout: without
+`--verbose` their stdout is discarded, and with it their stdout is copied to
+stderr. Hook stderr remains inherited so failures are never hidden. Moving
+progress off stdout is a breaking change for callers that scraped it, accepted
+pre-1.0 in exchange for a stable pipeline contract.

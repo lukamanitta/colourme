@@ -29,8 +29,10 @@ shell syntax into a hook.
 
 ## Hook output
 
-Post-hook stdout is discarded unless `--verbose` is passed. Stderr is always
-inherited. This keeps noisy hooks out of normal runs without hiding failures.
+Post-hook stdout never reaches `colourme`'s stdout. It is discarded unless
+`--verbose` is passed, in which case it is copied to stderr. Hook stderr is
+always inherited. This keeps noisy hooks out of normal runs and piped output
+without hiding failures.
 
 ## Writes
 

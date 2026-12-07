@@ -84,7 +84,8 @@ written; failures are collected and the process exits `1` with a summary.
 
 No hooks run under `--dry-run` or `--no-hooks`.
 
-Hook stdout is hidden unless `--verbose` is passed. Hook stderr remains
+Hook stdout is discarded unless `--verbose` is passed, in which case it is
+relayed to stderr. It never reaches `colourme`'s stdout. Hook stderr remains
 visible.
 
 ## Writes
