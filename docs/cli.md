@@ -17,7 +17,7 @@ scheme.
 | `--list` | — | List available schemes instead of rendering one |
 | `--config` | `PATH` | Config TOML to use |
 | `--schemes-dir` | `DIR` | Directory of `<scheme>.toml` files |
-| `--dest-root` | `DIR` | Re-root `$HOME`-based destinations under `DIR` |
+| `--dest-root` | `DIR` | Re-root `$HOME`-based destinations under `DIR`, and resolve relative destinations under `DIR` |
 | `--no-hooks` | — | Write everything, then report skipped `post_hook` commands without running them |
 | `--dry-run` | — | Resolve everything, run nothing, and write nothing; report in entry order |
 | `--diff` | — | Print a unified diff to stdout; implies `--dry-run` |
@@ -33,6 +33,17 @@ entries are written before any `post_hook` runs; hooks then run in declaration
 order. A write error aborts the run before any hook starts. A failed hook does
 not stop later hooks: failures are collected and the run exits `1` with one
 summary. See [configuration.md](configuration.md#writes-and-post-hooks).
+
+## Destination paths and `--dest-root`
+
+Relative templates and relative destinations both resolve against the directory
+containing the config file, so the same config writes to the same place
+regardless of where `colourme` is invoked. When `--dest-root DIR` is set, a
+relative destination resolves under `DIR` instead, which keeps hermetic
+build-time renders reproducible. A relative `--dest-root` is itself resolved
+against the current working directory; that is the only intentional use of the
+invocation directory for destinations. See
+[configuration.md](configuration.md#destination-path).
 
 ## Environment variables
 

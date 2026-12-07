@@ -23,8 +23,8 @@ short file" window at negligible cost.
 *portable* config, and ambient-env expansion would make rendering depend on the
 caller's environment and could corrupt paths containing `$`. The portable case
 is served by relative paths: templates relative to the config file, and
-destinations relative to `--dest-root`. Easy to revisit if a concrete need
-appears.
+destinations relative to the config file or `--dest-root`. Easy to revisit if a
+concrete need appears.
 
 ## D4 — Listing is `--list`, not a positional keyword
 
@@ -173,4 +173,34 @@ Dry-run and `--no-hooks` keep their existing no-write/no-execute contracts but
 report in the new sequence: all `would write` messages (and diffs) in
 declaration order, then all `would run post-hook` or skipped-hook messages in
 declaration order.
+
+## D17 — Relative destinations resolve against the config directory
+
+A relative template already resolved against the directory containing the
+config file, but a relative destination resolved against the process CWD unless
+`--dest-root` was set. The same config could therefore write to different
+places depending on where `colourme` was invoked, which is a footgun for
+dotfiles and for service or keybinding launches that have an unpredictable
+working directory.
+
+Relative destinations now resolve against the config directory too, so a
+config and its output tree move together. `--dest-root` still overrides that
+base: when it is set, a relative destination resolves under the root, preserving
+the hermetic build/preview behaviour from D11. `~` and absolute destinations
+keep their previous semantics, including `$HOME` re-rooting under
+`--dest-root`. A relative `--dest-root` itself continues to resolve against the
+CWD at CLI-parse time (D11); this is the only intentional CWD dependence for
+destinations and is documented as such.
+
+Rejecting relative destinations, or requiring `--dest-root` for them, was
+considered and rejected: it would break the portable config-plus-templates
+layout that D3 and D10 aim for. Making the destination base follow the config
+file is the smallest rule that makes relative paths predictable without a new
+flag.
+
+This is a deliberate pre-1.0 breaking change. Configs that relied on
+CWD-relative destinations now write next to the config file; passing an
+explicit `--dest-root` restores the old behaviour. Template resolution,
+`--dest-root` parsing, hook ordering, output streams, and diff behaviour are
+unchanged.
 

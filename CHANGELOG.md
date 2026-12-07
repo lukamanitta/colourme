@@ -19,6 +19,13 @@ breaking changes, and patch releases are for fixes.
 
 ### Changed
 
+- **Breaking:** relative destinations now resolve against the directory
+  containing the config file instead of the current working directory, matching
+  relative templates. The same config therefore writes to the same place
+  regardless of where `colourme` is invoked. `--dest-root` still overrides the
+  base for relative destinations, and a relative `--dest-root` continues to
+  resolve against the current working directory. Configs that relied on
+  CWD-relative destinations should pass an explicit `--dest-root`.
 - **Breaking:** config entries are now processed in declaration order instead
   of alphabetically. All entries are written before any `post_hook` runs, and
   hooks then run in declaration order, so a hook can rely on every destination

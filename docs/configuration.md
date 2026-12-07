@@ -67,12 +67,20 @@ This means a config plus its `templates/` directory is portable between
 
 - A leading `~` expands to `$HOME`.
 - An absolute path is used as-is.
-- A relative path resolves against `--dest-root` when set, otherwise the
-  current working directory.
+- A relative path resolves against the directory containing the config file,
+  matching how relative templates work. With `--dest-root` set, it resolves
+  against the dest root instead.
 
 A destination under `$HOME` is re-rooted under `--dest-root` when one is set.
-A relative destination is resolved once against the dest root and is not
-re-rooted a second time, even if the root is itself under `$HOME`.
+A relative destination is resolved once against its base and is not re-rooted a
+second time, even if the root is itself under `$HOME`.
+
+Relative destinations used to resolve against the current working directory
+unless `--dest-root` was set, so the same config could write to different
+places depending on where it was invoked. They now always follow the config
+file. To migrate, check configs with relative destinations: they now write
+next to the config file (or under `--dest-root`) rather than under the
+invocation directory. Adding `--dest-root` restores the old explicit behaviour.
 
 Shell-style `$VAR` expansion is intentionally not performed. See
 [docs/DECISIONS.md](DECISIONS.md) for the rationale.
@@ -88,6 +96,11 @@ colourme \
   --dest-root /tmp/theme-tree \
   Gruvbox
 ```
+
+When set, `--dest-root` is the base for relative destinations and re-roots
+destinations under `$HOME`. A relative `--dest-root` itself resolves against the
+current working directory; that is the only case where the invocation directory
+affects a destination.
 
 Destinations outside `$HOME` are left unchanged. A config that targets such an
 absolute path will fail at write time when rendered into a sandbox that does
