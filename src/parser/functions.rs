@@ -1,4 +1,5 @@
 use crate::parser::evaluator::Value;
+use colour_utils::formats::{RGBFormat, RGB};
 use colour_utils::operations::{
     blend, darken, invert, invert_brightness, lighten, multiply_brightness,
 };
@@ -17,6 +18,30 @@ fn colour_argument(
         Value::String(s) => Colour::new(s).map_err(|_| invalid()),
         _ => Err(invalid()),
     }
+}
+
+fn rgb_channel(args: &[Value], name: &str, channel: fn(&RGB) -> &u8) -> Result<Value, String> {
+    if args.len() != 1 {
+        return Err(format!(
+            "{name} function expects 1 argument, got {}",
+            args.len()
+        ));
+    }
+
+    let colour = colour_argument(args, 0, "First", name)?;
+    Ok(Value::Number(f32::from(*channel(colour.rgb()))))
+}
+
+pub fn builtin_r(args: &[Value]) -> Result<Value, String> {
+    rgb_channel(args, "r", RGB::r)
+}
+
+pub fn builtin_g(args: &[Value]) -> Result<Value, String> {
+    rgb_channel(args, "g", RGB::g)
+}
+
+pub fn builtin_b(args: &[Value]) -> Result<Value, String> {
+    rgb_channel(args, "b", RGB::b)
 }
 
 pub fn builtin_h(args: &[Value]) -> Result<Value, String> {

@@ -114,6 +114,52 @@ mod tests {
     }
 
     #[test]
+    fn rgb_accessors_return_channel_values() {
+        let scheme = "accent = '#0080FF80'".parse::<Table>().unwrap();
+        let engine = TemplateEngine::new(&scheme);
+
+        assert_eq!(engine.resolve_block("num:r(accent)").unwrap(), "0");
+        assert_eq!(engine.resolve_block("num:g(accent)").unwrap(), "128");
+        assert_eq!(engine.resolve_block("num:b(accent)").unwrap(), "255");
+    }
+
+    #[test]
+    fn rgb_accessors_accept_literals_and_colour_expressions() {
+        let scheme = Table::new();
+        let engine = TemplateEngine::new(&scheme);
+
+        assert_eq!(engine.resolve_block("num:r(#123456)").unwrap(), "18");
+        assert_eq!(
+            engine.resolve_block("num:g(invert(#FF00FF))").unwrap(),
+            "255"
+        );
+        assert_eq!(
+            engine.resolve_block("num:b(hsv(240, 100, 100))").unwrap(),
+            "255"
+        );
+    }
+
+    #[test]
+    fn rgb_accessors_report_invalid_arguments_and_allow_fallbacks() {
+        let scheme = "label = 'plain text'".parse::<Table>().unwrap();
+        let engine = TemplateEngine::new(&scheme);
+
+        for (source, expected) in [
+            ("num:r(42)", "First argument to r must be a colour"),
+            ("num:g(label)", "First argument to g must be a colour"),
+            ("num:b()", "b function expects 1 argument, got 0"),
+            (
+                "num:r(#000000, #FFFFFF)",
+                "r function expects 1 argument, got 2",
+            ),
+        ] {
+            let error = engine.resolve_block(source).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+        }
+        assert_eq!(engine.resolve_block("num:g(label) || num:7").unwrap(), "7");
+    }
+
+    #[test]
     fn test_template_engine_takes_first_fallback() {
         let toml_str = r#"
             [colors]

@@ -81,6 +81,22 @@ warned about, because the author has explicitly allowed the key to be absent.
 | Function | Result |
 |---|---|
 | `h(colour)` | Hue as a number in `0..=360` |
+| `r(colour)` | Red channel as an integer in `0..=255` |
+| `g(colour)` | Green channel as an integer in `0..=255` |
+| `b(colour)` | Blue channel as an integer in `0..=255` |
+
+For example, if `colors.primary` is `"#0080ff80"`, this template renders
+`0, 128, 255`. The RGB accessors ignore alpha.
+
+```text
+{{num:r(colors.primary)}}, {{num:g(colors.primary)}}, {{num:b(colors.primary)}}
+```
+
+Each accessor takes exactly one colour. Inline literals and colour expressions
+such as `{{num:g(invert(#ff00ff))}}` work too. A number, a string that cannot
+be parsed as a colour, or the wrong number of arguments causes an evaluation
+error. Use a fallback such as `{{num:r(colors.primary) || num:0}}` to supply a
+default.
 
 ### Colour operations
 
